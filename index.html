@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PaperConnect - 論文引用ネットワーク</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --surface2: #242836;
+  --border: #2e3347;
+  --text: #e4e6ef;
+  --text2: #8b8fa3;
+  --accent: #6c8aff;
+  --accent2: #4ecdc4;
+  --accent3: #ff6b9d;
+  --accent4: #ffd93d;
+  --depth0: #6c8aff;
+  --depth1: #4ecdc4;
+  --depth2: #ffd93d;
+  --depth3: #ff6b9d;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  overflow: hidden;
+}
+
+#app {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: 1fr 380px;
+  height: 100vh;
+}
+
+header {
+  grid-column: 1 / -1;
+  padding: 12px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+header h1 {
+  font-size: 18px;
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  white-space: nowrap;
+}
+
+.search-box {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  max-width: 700px;
+}
+
+.search-wrap {
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-wrap input {
+  width: 100%;
+  padding: 8px 32px 8px 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+}
+
+.search-wrap input:focus { border-color: var(--accent); }
+.search-wrap input::placeholder { color: var(--text2); }
+
+.search-clear {
+  position: absolute;
+  right: 8px;
+  background: none;
+  border: none;
+  color: var(--text2);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 2px 6px;
+  display: none;
+  line-height: 1;
+}
+
+.search-clear:hover { color: var(--text); }
+
+button {
+  padding: 8px 18px;
+  background: var(--accent);
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+button:hover { opacity: 0.85; }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.depth-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text2);
+  white-space: nowrap;
+}
+
+.depth-control select {
+  padding: 6px 10px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.view-toggle {
+  display: flex;
+  gap: 2px;
+  background: var(--surface2);
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.view-toggle button {
+  padding: 6px 12px;
+  background: transparent;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+.view-toggle button.active {
+  background: var(--accent);
+}
+
+#graph-container {
+  position: relative;
+  overflow: hidden;
+}
+
+#graph-container svg {
+  width: 100%;
+  height: 100%;
+}
+
+.legend {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-size: 12px;
+  display: flex;
+  gap: 14px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+#sidebar {
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#sidebar-header {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+#paper-detail {
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+  display: none;
+}
+
+#paper-detail h3 {
+  font-size: 14px;
+  margin-bottom: 6px;
+  line-height: 1.4;
+}
+
+#paper-detail .meta {
+  font-size: 12px;
+  color: var(--text2);
+  margin-bottom: 8px;
+  line-height: 1.5;
+}
+
+#paper-detail .actions { display: flex; gap: 6px; }
+
+#paper-detail .actions button {
+  padding: 5px 12px;
+  font-size: 11px;
+}
+
+.btn-secondary {
+  background: var(--surface2) !important;
+  border: 1px solid var(--border) !important;
+}
+
+#paper-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.paper-item {
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+  margin-bottom: 4px;
+  transition: background 0.15s;
+}
+
+.paper-item:hover { background: var(--surface2); }
+
+.paper-item .title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  margin-bottom: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.paper-item .info {
+  font-size: 11px;
+  color: var(--text2);
+}
+
+.paper-item .paper-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.paper-item .paper-actions button {
+  padding: 3px 8px;
+  font-size: 10px;
+  border-radius: 4px;
+}
+
+.oa-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.oa-free { background: #27ae60; color: #fff; }
+.oa-paid { background: #e74c3c; color: #fff; }
+
+.depth-0 { border-left-color: var(--depth0); }
+.depth-1 { border-left-color: var(--depth1); }
+.depth-2 { border-left-color: var(--depth2); }
+.depth-3 { border-left-color: var(--depth3); }
+
+#loading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  color: var(--text2);
+  display: none;
+}
+
+.spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin: 0 auto 12px;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#empty-state {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  color: var(--text2);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+#status-bar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  font-size: 12px;
+  color: var(--text2);
+  background: var(--surface);
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  display: none;
+}
+
+.tooltip {
+  position: absolute;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 12px;
+  max-width: 320px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+  z-index: 100;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+}
+
+.tooltip .tt-title { font-weight: 600; margin-bottom: 4px; line-height: 1.3; }
+.tooltip .tt-meta { color: var(--text2); }
+
+@media (max-width: 900px) {
+  #app {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto 1fr;
+  }
+  header {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  header h1 { font-size: 16px; }
+  .search-box { max-width: 100%; order: 1; flex-basis: 100%; }
+  .depth-control { order: 0; }
+  #graph-container { min-height: 45vh; }
+  #sidebar {
+    border-left: none;
+    border-top: 1px solid var(--border);
+    max-height: 45vh;
+  }
+  .legend { bottom: 8px; left: 8px; padding: 8px 10px; font-size: 10px; gap: 8px; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>PaperConnect</h1>
+    <div class="search-box">
+      <div class="search-wrap">
+        <input id="search-input" type="text" placeholder="論文タイトル、DOI、またはDOI URLを入力...">
+        <button class="search-clear" id="search-clear" onclick="clearSearch()">&#x2715;</button>
+      </div>
+      <button id="search-btn" onclick="searchPaper()">検索</button>
+    </div>
+    <div class="depth-control">
+      <label>階層:</label>
+      <select id="depth-select">
+        <option value="1">1</option>
+        <option value="2" selected>2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+      </select>
+    </div>
+  </header>
+
+  <div id="graph-container">
+    <svg id="graph"></svg>
+    <div id="empty-state">
+      <div style="font-size:40px;margin-bottom:12px;">📚</div>
+      <div>論文タイトルまたはDOIを入力して検索してください</div>
+      <div style="font-size:12px;margin-top:6px;">例: Attention Is All You Need</div>
+      <div style="font-size:12px;">例: 10.1038/nature14539</div>
+    </div>
+    <div id="loading">
+      <div class="spinner"></div>
+      <div id="loading-text">論文データを取得中...</div>
+    </div>
+    <div id="status-bar"></div>
+    <div id="error-bar" style="display:none;position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#ff4757;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:200;cursor:pointer;" onclick="this.style.display='none'"></div>
+    <div class="legend" style="display:none;" id="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:var(--depth0)"></div>起点論文</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--depth1)"></div>1階層</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--depth2)"></div>2階層</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--depth3)"></div>3階層</div>
+    </div>
+    <div class="tooltip" id="tooltip">
+      <div class="tt-title"></div>
+      <div class="tt-meta"></div>
+    </div>
+  </div>
+
+  <div id="sidebar">
+    <div id="sidebar-header">参照論文リスト</div>
+    <div id="paper-detail">
+      <h3 id="detail-title"></h3>
+      <div class="meta" id="detail-meta"></div>
+      <div class="actions">
+        <button onclick="focusOnPaper(selectedPaperId)">起点に設定</button>
+        <button class="btn-secondary" id="detail-link" onclick="openPaper()">論文を開く</button>
+      </div>
+    </div>
+    <div id="paper-list"></div>
+  </div>
+</div>
+
+<script>
+let graphData = { nodes: [], links: [] };
+let paperMap = new Map();
+let simulation = null;
+let selectedPaperId = null;
+let currentRootId = null;
+
+const depthColors = ['#6c8aff', '#4ecdc4', '#ffd93d', '#ff6b9d'];
+
+const searchInput = document.getElementById('search-input');
+const searchClear = document.getElementById('search-clear');
+
+searchInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') searchPaper();
+});
+
+searchInput.addEventListener('input', () => {
+  searchClear.style.display = searchInput.value ? 'block' : 'none';
+});
+
+function clearSearch() {
+  searchInput.value = '';
+  searchClear.style.display = 'none';
+  paperMap.clear();
+  graphData = { nodes: [], links: [] };
+  if (simulation) simulation.stop();
+  d3.select('#graph').selectAll('*').remove();
+  document.getElementById('paper-list').innerHTML = '';
+  document.getElementById('paper-detail').style.display = 'none';
+  document.getElementById('legend').style.display = 'none';
+  document.getElementById('status-bar').style.display = 'none';
+  document.getElementById('empty-state').style.display = 'block';
+  hideSearchResults();
+  searchInput.focus();
+}
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function showError(msg) {
+  const el = document.getElementById('error-bar');
+  el.textContent = msg;
+  el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 5000);
+}
+
+async function apiFetch(path) {
+  const res = await fetch('https://api.openalex.org/' + path);
+  if (!res.ok) throw new Error(`API error: ${res.status}`);
+  return await res.json();
+}
+
+function extractId(work) {
+  return work.id ? work.id.replace('https://openalex.org/', '') : null;
+}
+
+function normalizePaper(work) {
+  return {
+    id: extractId(work),
+    title: work.title || 'Unknown',
+    authors: work.authorships ? work.authorships.map(a => a.author?.display_name).filter(Boolean).join(', ') : '',
+    year: work.publication_year,
+    citations: work.cited_by_count || 0,
+    doi: work.doi,
+    openalexId: extractId(work),
+    referenced_works: work.referenced_works || [],
+    isOa: work.open_access?.is_oa || false,
+    oaUrl: work.open_access?.oa_url || null,
+  };
+}
+
+async function searchPaper() {
+  const query = document.getElementById('search-input').value.trim();
+  if (!query) return;
+
+  showLoading(true);
+  document.getElementById('empty-state').style.display = 'none';
+  hideSearchResults();
+
+  try {
+    let work;
+    let doiMatch = query.match(/(?:https?:\/\/doi\.org\/|doi:?)?(10\.\d{4,}\/\S+)/i);
+    if (doiMatch) {
+      work = await apiFetch(`works/doi:${doiMatch[1]}`);
+    } else if (query.startsWith('W') || query.startsWith('https://openalex.org/')) {
+      const id = query.replace('https://openalex.org/', '');
+      work = await apiFetch(`works/${id}`);
+    } else {
+      const data = await apiFetch(`works?filter=title.search:${encodeURIComponent(query)}&per_page=10&select=id,title,authorships,publication_year,cited_by_count,doi,referenced_works,open_access`);
+      let results = data.results || [];
+      if (results.length === 0) {
+        const data2 = await apiFetch(`works?search=${encodeURIComponent(query)}&per_page=10`);
+        results = data2.results || [];
+      }
+      if (results.length === 0) {
+        showError('論文が見つかりませんでした');
+        showLoading(false);
+        return;
+      }
+      const exact = results.find(w => w.title && w.title.toLowerCase() === query.toLowerCase());
+      if (exact) {
+        work = exact;
+      } else if (results.length === 1) {
+        work = results[0];
+      } else {
+        showSearchResults(results);
+        showLoading(false);
+        return;
+      }
+    }
+
+    if (!work || !work.id) {
+      showError('論文が見つかりませんでした');
+      showLoading(false);
+      return;
+    }
+
+    await buildNetwork(work);
+  } catch (err) {
+    console.error(err);
+    showError('エラー: ' + err.message);
+  }
+  showLoading(false);
+}
+
+function showSearchResults(results) {
+  const list = document.getElementById('paper-list');
+  document.getElementById('sidebar-header').textContent = '検索結果 - 論文を選択してください';
+  list.innerHTML = results.map((w, i) => {
+    const authors = w.authorships ? w.authorships.map(a => a.author?.display_name).filter(Boolean).slice(0, 3).join(', ') : '';
+    return `<div class="paper-item depth-0" style="cursor:pointer;border-left-color:var(--accent)" onclick="selectSearchResult(${i})">
+      <div class="title">${escHtml(w.title || 'Unknown')}</div>
+      <div class="info">${w.publication_year || '?'} · 被引用 ${w.cited_by_count || 0} · ${escHtml(authors)}</div>
+    </div>`;
+  }).join('');
+  window._searchResults = results;
+}
+
+function hideSearchResults() {
+  document.getElementById('sidebar-header').textContent = '参照論文リスト';
+  window._searchResults = null;
+}
+
+async function selectSearchResult(index) {
+  const work = window._searchResults[index];
+  if (!work) return;
+  hideSearchResults();
+  showLoading(true);
+  try {
+    const full = await apiFetch(`works/${extractId(work)}`);
+    await buildNetwork(full);
+  } catch (err) {
+    console.error(err);
+    showError('エラー: ' + err.message);
+  }
+  showLoading(false);
+}
+
+async function fetchWorksByIds(ids) {
+  if (ids.length === 0) return [];
+  const oaIds = ids.map(id => id.replace('https://openalex.org/', ''));
+  const chunks = [];
+  for (let i = 0; i < oaIds.length; i += 50) {
+    chunks.push(oaIds.slice(i, i + 50));
+  }
+  const results = [];
+  for (const chunk of chunks) {
+    const filter = chunk.join('|');
+    const data = await apiFetch(`works?filter=openalex:${filter}&per_page=50&select=id,title,authorships,publication_year,cited_by_count,doi,referenced_works,open_access`);
+    if (data.results) results.push(...data.results);
+    if (chunks.length > 1) await delay(200);
+  }
+  return results;
+}
+
+async function fetchCitingWorks(workId) {
+  const id = workId.replace('https://openalex.org/', '');
+  const data = await apiFetch(`works?filter=cites:${id}&per_page=50&select=id,title,authorships,publication_year,cited_by_count,doi,referenced_works,open_access`);
+  return data.results || [];
+}
+
+async function buildNetwork(rootWork) {
+  const maxDepth = parseInt(document.getElementById('depth-select').value);
+  paperMap.clear();
+  graphData = { nodes: [], links: [] };
+
+  const rootPaper = normalizePaper(rootWork);
+  currentRootId = rootPaper.id;
+  addNode(rootPaper, 0);
+
+  const hasRefs = (rootWork.referenced_works || []).length > 0;
+
+  let currentIds;
+  if (hasRefs) {
+    currentIds = rootWork.referenced_works;
+    for (const refId of currentIds) {
+      const id = refId.replace('https://openalex.org/', '');
+      addLink(rootPaper.id, id);
+    }
+  } else {
+    updateLoading('参照文献なし。被引用論文を取得中...');
+    const citing = await fetchCitingWorks(rootWork.id);
+    currentIds = [];
+    for (const w of citing) {
+      const p = normalizePaper(w);
+      addNode(p, 1);
+      addLink(p.id, rootPaper.id);
+      currentIds.push(w.id);
+    }
+    if (citing.length === 0) {
+      renderGraph();
+      renderList();
+      document.getElementById('legend').style.display = 'flex';
+      document.getElementById('status-bar').style.display = 'block';
+      document.getElementById('status-bar').textContent = `参照・被引用データがありません`;
+      return;
+    }
+  }
+
+  for (let depth = 1; depth <= maxDepth && currentIds.length > 0; depth++) {
+    if (!hasRefs && depth === 1) { currentIds = []; continue; }
+    updateLoading(`階層 ${depth} を取得中... (${paperMap.size}件)`);
+
+    const works = await fetchWorksByIds(currentIds);
+    const nextIds = [];
+
+    for (const w of works) {
+      const p = normalizePaper(w);
+      addNode(p, depth);
+
+      if (depth < maxDepth) {
+        for (const refId of (w.referenced_works || []).slice(0, 20)) {
+          const rid = refId.replace('https://openalex.org/', '');
+          addLink(p.id, rid);
+          nextIds.push(refId);
+        }
+      }
+    }
+
+    currentIds = [...new Set(nextIds)].filter(id => {
+      const nid = id.replace('https://openalex.org/', '');
+      return !paperMap.has(nid);
+    });
+
+    if (currentIds.length > 200) currentIds = currentIds.slice(0, 200);
+  }
+
+  renderGraph();
+  renderList();
+  document.getElementById('legend').style.display = 'flex';
+  document.getElementById('status-bar').style.display = 'block';
+  document.getElementById('status-bar').textContent = `${paperMap.size} 論文 / ${graphData.links.length} 引用関係`;
+}
+
+function addNode(paper, depth) {
+  if (paperMap.has(paper.id)) {
+    const existing = paperMap.get(paper.id);
+    if (depth < existing.depth) existing.depth = depth;
+    return;
+  }
+  const node = { ...paper, depth, _fetched: false };
+  paperMap.set(paper.id, node);
+  graphData.nodes.push(node);
+}
+
+function addLink(sourceId, targetId) {
+  if (!graphData.links.find(l =>
+    (typeof l.source === 'string' ? l.source : l.source.id) === sourceId &&
+    (typeof l.target === 'string' ? l.target : l.target.id) === targetId
+  )) {
+    graphData.links.push({ source: sourceId, target: targetId });
+  }
+}
+
+function renderGraph() {
+  const container = document.getElementById('graph-container');
+  const width = container.clientWidth;
+  const height = container.clientHeight;
+
+  d3.select('#graph').selectAll('*').remove();
+
+  const svg = d3.select('#graph')
+    .attr('viewBox', [0, 0, width, height]);
+
+  const g = svg.append('g');
+
+  const zoom = d3.zoom()
+    .scaleExtent([0.1, 5])
+    .on('zoom', e => g.attr('transform', e.transform));
+
+  svg.call(zoom);
+
+  if (simulation) simulation.stop();
+
+  const nodeIds = new Set(graphData.nodes.map(n => n.id));
+  const validLinks = graphData.links.filter(l => nodeIds.has(l.source) && nodeIds.has(l.target));
+
+  const maxCitations = Math.max(...graphData.nodes.map(n => n.citations), 1);
+
+  simulation = d3.forceSimulation(graphData.nodes)
+    .force('link', d3.forceLink(validLinks).id(d => d.id).distance(80))
+    .force('charge', d3.forceManyBody().strength(-200))
+    .force('center', d3.forceCenter(width / 2, height / 2))
+    .force('collision', d3.forceCollide().radius(d => nodeRadius(d, maxCitations) + 4));
+
+  const link = g.append('g')
+    .selectAll('line')
+    .data(validLinks)
+    .join('line')
+    .attr('stroke', '#2e3347')
+    .attr('stroke-width', 1)
+    .attr('stroke-opacity', 0.5);
+
+  const node = g.append('g')
+    .selectAll('g')
+    .data(graphData.nodes)
+    .join('g')
+    .style('cursor', 'pointer')
+    .call(d3.drag()
+      .on('start', (e, d) => { if (!e.active) simulation.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+      .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; })
+      .on('end', (e, d) => { if (!e.active) simulation.alphaTarget(0); d.fx = null; d.fy = null; })
+    );
+
+  node.append('circle')
+    .attr('r', d => nodeRadius(d, maxCitations))
+    .attr('fill', d => depthColors[Math.min(d.depth, 3)])
+    .attr('stroke', d => d.id === currentRootId ? '#fff' : 'transparent')
+    .attr('stroke-width', 2)
+    .attr('opacity', 0.85);
+
+  node.append('text')
+    .text(d => truncate(d.title, 20))
+    .attr('dy', d => nodeRadius(d, maxCitations) + 14)
+    .attr('text-anchor', 'middle')
+    .attr('fill', '#8b8fa3')
+    .attr('font-size', '10px')
+    .style('pointer-events', 'none');
+
+  const tooltip = document.getElementById('tooltip');
+
+  node.on('mouseover', (e, d) => {
+    tooltip.querySelector('.tt-title').textContent = d.title;
+    tooltip.querySelector('.tt-meta').textContent =
+      `${d.authors ? d.authors.substring(0, 60) : ''} ${d.year ? '(' + d.year + ')' : ''}\n被引用: ${d.citations}`;
+    tooltip.style.opacity = '1';
+  })
+  .on('mousemove', e => {
+    tooltip.style.left = (e.pageX + 12) + 'px';
+    tooltip.style.top = (e.pageY - 10) + 'px';
+  })
+  .on('mouseout', () => { tooltip.style.opacity = '0'; })
+  .on('click', (e, d) => selectPaper(d));
+
+  node.on('dblclick', (e, d) => { e.stopPropagation(); focusOnPaper(d.id); });
+
+  simulation.on('tick', () => {
+    link.attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+        .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+    node.attr('transform', d => `translate(${d.x},${d.y})`);
+  });
+}
+
+function nodeRadius(d, maxCitations) {
+  const base = d.id === currentRootId ? 14 : 6;
+  const citBonus = Math.sqrt(d.citations / maxCitations) * 10;
+  return base + citBonus;
+}
+
+function truncate(s, n) {
+  return s.length > n ? s.substring(0, n) + '…' : s;
+}
+
+function selectPaper(d) {
+  selectedPaperId = d.id;
+  const detail = document.getElementById('paper-detail');
+  detail.style.display = 'block';
+  document.getElementById('detail-title').textContent = d.title;
+  const oaBadge = d.isOa
+    ? '<span class="oa-badge oa-free">無料</span>'
+    : '<span class="oa-badge oa-paid">有料</span>';
+  document.getElementById('detail-meta').innerHTML =
+    `${d.authors || '著者不明'}<br>${d.year || '年不明'} · 被引用数: ${d.citations} ${oaBadge}${d.doi ? '<br>DOI: ' + escHtml(d.doi.replace('https://doi.org/','')) : ''}`;
+}
+
+function focusOnPaper(paperId) {
+  const node = paperMap.get(paperId);
+  if (!node) return;
+
+  document.getElementById('search-input').value = node.title;
+  searchPaper();
+}
+
+function openPaper(paperId) {
+  const id = paperId || selectedPaperId;
+  if (!id) return;
+  const node = paperMap.get(id);
+  if (node?.oaUrl) {
+    window.open(node.oaUrl, '_blank');
+  } else if (node?.doi) {
+    window.open(node.doi, '_blank');
+  } else {
+    window.open(`https://openalex.org/${id}`, '_blank');
+  }
+}
+
+function renderList() {
+  const list = document.getElementById('paper-list');
+  const sorted = [...paperMap.values()].sort((a, b) => a.depth - b.depth || b.citations - a.citations);
+
+  list.innerHTML = sorted.map(p => {
+    const oaBadge = p.isOa
+      ? '<span class="oa-badge oa-free">無料</span>'
+      : '<span class="oa-badge oa-paid">有料</span>';
+    return `
+    <div class="paper-item depth-${Math.min(p.depth, 3)}" onclick="selectPaper(paperMap.get('${p.id}'))">
+      <div class="title">${escHtml(p.title)}</div>
+      <div class="info">${p.year || '?'} · 被引用 ${p.citations} · 階層${p.depth} ${oaBadge}</div>
+      <div class="paper-actions">
+        <button onclick="event.stopPropagation();focusOnPaper('${p.id}')">起点に設定</button>
+        <button class="btn-secondary" onclick="event.stopPropagation();openPaper('${p.id}')">論文を読む</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function escHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function showLoading(show) {
+  document.getElementById('loading').style.display = show ? 'block' : 'none';
+  document.getElementById('search-btn').disabled = show;
+}
+
+function updateLoading(text) {
+  document.getElementById('loading-text').textContent = text;
+}
+</script>
+</body>
+</html>
